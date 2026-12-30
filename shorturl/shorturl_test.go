@@ -2,6 +2,7 @@ package shorturl
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -105,4 +106,23 @@ func TestShortenHandlerBadRequest(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRetryOnError(t *testing.T) {
+	// arrange
+	calls := 0
+
+	// act
+	err := retryOnError(5, ErrAlreadyExists, func() error {
+		calls++
+		return ErrAlreadyExists // pretend every code is taken
+	})
+	// assert
+	if !errors.Is(err, ErrMaxAttempts) {
+		t.Errorf("Got %v but wanted %v", err, ErrMaxAttempts)
+	}
+	if calls != 5 {
+		t.Errorf("calls = %d, want 5", calls)
+	}
+
 }

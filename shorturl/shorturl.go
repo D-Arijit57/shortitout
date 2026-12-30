@@ -11,6 +11,8 @@ import (
 	"net/url"
 )
 
+const allowedChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
 // validate the url
 func validate(rawURL string) error {
 	// url should be non empty
@@ -35,7 +37,6 @@ func validate(rawURL string) error {
 
 // generating the random code for the url
 func generateCode() (string, error) {
-	const allowedChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 	// total length of the string
 	const length = 7
@@ -65,6 +66,22 @@ func NewHandler(store *Store, baseURL string) *Handler {
 	return &Handler{store: store, baseURL: baseURL}
 }
 
+// retry mechanism
+func retryOnError(maxAttempts int, retryable error, fn func() error) error {
+	var err error
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		err = fn()
+		// if there is no error
+		if err == nil {
+			return nil
+		}
+		// Abort immediately if the error is NOT the specific one we want to retry
+		if !errors.Is(err, retryable) {
+			return err
+		}
+	}
+	return ErrMaxAttempts
+}
 func (h *Handler) ShortenHandler(w http.ResponseWriter, r *http.Request) {
 	var req ShortenRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -77,17 +94,24 @@ func (h *Handler) ShortenHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-
-	code, err := generateCode()
+	const maxAttempts = 5
+	var code string
+	// Retry mechanism invoker (it's scope covers generateCode(), Save())
+	err := retryOnError(maxAttempts, ErrAlreadyExists, func() error {
+		c, err := generateCode()
+		// check for any unexpected error in generateCode()
+		if err != nil {
+			return err
+		}
+		// check for any error during Saving
+		if err := h.store.Save(c, longURL); err != nil {
+			return err
+		}
+		code = c
+		return nil
+	})
 	if err != nil {
-		log.Printf("generate code: %v", err)
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
-	}
-
-	// TODO: retry with a new code on ErrAlreadyExists
-	if err := h.store.Save(code, longURL); err != nil {
-		log.Printf("save code %q: %v", code, err)
+		log.Printf("create short code: %v", err)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}

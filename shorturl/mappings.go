@@ -19,6 +19,7 @@ type ShortenResponse struct {
 // sentinel errors
 var (
 	ErrAlreadyExists = errors.New("url already exists")
+	ErrMaxAttempts   = errors.New("max attempts completed")
 )
 
 // store is where the mappings live (storage)
