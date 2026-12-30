@@ -1,0 +1,108 @@
+package shorturl
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func TestValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		url     string
+		wantErr bool
+	}{
+		{name: "http", url: "http://go.dev"},
+		{name: "https with path and query", url: "https://go.dev/doc?x=1"},
+		{name: "empty", url: "", wantErr: true},
+		{name: "no scheme", url: "go.dev", wantErr: true},
+		{name: "wrong scheme", url: "ftp://go.dev", wantErr: true},
+		{name: "no host", url: "https://", wantErr: true},
+		{name: "malformed", url: "http://[::1", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validate(tt.url)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("validate(%q) error = %v, wantErr %t", tt.url, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestGenerateCode(t *testing.T) {
+	const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+	// the output is random, so check its properties many times
+	for range 1000 {
+		code, err := generateCode()
+		if err != nil {
+			t.Fatalf("generateCode: %v", err)
+		}
+		if len(code) != 7 {
+			t.Fatalf("len(%q) = %d, want 7", code, len(code))
+		}
+		for _, c := range code {
+			if !strings.ContainsRune(allowed, c) {
+				t.Fatalf("code %q has disallowed character %q", code, c)
+			}
+		}
+	}
+}
+
+func TestShortenHandler(t *testing.T) {
+	store := NewStore()
+	h := NewHandler(store, "http://localhost:8080")
+
+	req := httptest.NewRequest(http.MethodPost, "/api/urls", strings.NewReader(`{"url":"https://go.dev"}`))
+	rec := httptest.NewRecorder()
+	h.ShortenHandler(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusCreated)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", got)
+	}
+
+	var resp ShortenResponse
+	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if want := "http://localhost:8080/" + resp.ShortCode; resp.ShortURL != want {
+		t.Errorf("short_url = %q, want %q", resp.ShortURL, want)
+	}
+	if resp.LongURL != "https://go.dev" {
+		t.Errorf("original_url = %q, want %q", resp.LongURL, "https://go.dev")
+	}
+	if got, ok := store.Get(resp.ShortCode); !ok || got != "https://go.dev" {
+		t.Errorf("stored = (%q, %t), want (\"https://go.dev\", true)", got, ok)
+	}
+}
+
+func TestShortenHandlerBadRequest(t *testing.T) {
+	tests := []struct {
+		name string
+		body string
+	}{
+		{name: "not json", body: "hello"},
+		{name: "empty body", body: ""},
+		{name: "invalid url", body: `{"url":"go.dev"}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := NewHandler(NewStore(), "http://localhost:8080")
+			req := httptest.NewRequest(http.MethodPost, "/api/urls", strings.NewReader(tt.body))
+			rec := httptest.NewRecorder()
+			h.ShortenHandler(rec, req)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("status = %d, want %d", rec.Code, http.StatusBadRequest)
+			}
+		})
+	}
+}

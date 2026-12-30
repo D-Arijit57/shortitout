@@ -11,7 +11,9 @@ func main() {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /health", health.HealthHandler)
-	mux.HandleFunc("POST /api/urls", shorturl.ShortenHandler)
+	// one store and handler for the whole life of the server
+	h := shorturl.NewHandler(shorturl.NewStore(), "http://localhost:8080")
+	mux.HandleFunc("POST /api/urls", h.ShortenHandler)
 	// turn on the server
 	log.Println("Server listening")
 

@@ -9,11 +9,11 @@ type ShortenRequest struct {
 	URL string `json:"url"`
 }
 
-// url map
+// ShortenResponse is the body returned after a short URL is created.
 type ShortenResponse struct {
-	ShortCode string
-	ShortURL  string
-	LongURL   string
+	ShortCode string `json:"short_code"`
+	ShortURL  string `json:"short_url"`
+	LongURL   string `json:"original_url"`
 }
 
 // sentinel errors
@@ -53,9 +53,8 @@ func (s *Store) Save(code, longURL string) error {
 	return nil
 }
 func (s *Store) Get(code string) (string, bool) {
-	// we still need to implement an mutex
-	// as although this is a read only operation
-	// another go routine might be writing at the same moment
+	// a read lock is needed even for reads,
+	// as another goroutine might be writing at the same moment
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	longURL, ok := s.mappings[code]

@@ -2,6 +2,7 @@ package shorturl
 
 import (
 	"errors"
+	"sync"
 	"testing"
 )
 
@@ -63,8 +64,38 @@ func TestGetUnknownCode(t *testing.T) {
 	got, ok := s.Get("non-existent-code")
 
 	// assert
-	if ok || got == "" {
-		t.Errorf("Get(\"nonexistent\") = (%q, true), want (\"\", false)", got)
+	if ok || got != "" {
+		t.Errorf("Get(unknown) = (%q, %t), want (\"\", false)", got, ok)
 	}
 
+}
+
+func TestSaveConcurrent(t *testing.T) {
+	s := NewStore()
+	const goroutines = 100
+
+	var wg sync.WaitGroup
+	errs := make(chan error, goroutines)
+	for range goroutines {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- s.Save("abc1234", "https://go.dev")
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	saved := 0
+	for err := range errs {
+		switch {
+		case err == nil:
+			saved++
+		case !errors.Is(err, ErrAlreadyExists):
+			t.Errorf("Save: unexpected error: %v", err)
+		}
+	}
+	if saved != 1 {
+		t.Errorf("successful saves = %d, want 1", saved)
+	}
 }
