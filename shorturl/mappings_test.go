@@ -63,7 +63,7 @@ func TestGetUnknownCode(t *testing.T) {
 	got, ok := s.Get("non-existent-code")
 
 	// assert
-	if ok && got != "https://go.dev" {
+	if ok || got == "" {
 		t.Errorf("Get(\"nonexistent\") = (%q, true), want (\"\", false)", got)
 	}
 
