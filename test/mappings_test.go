@@ -1,7 +1,8 @@
-package shorturl
+package test
 
 import (
 	"errors"
+	"shortitout/shorturl"
 	"sync"
 	"testing"
 )
@@ -9,7 +10,7 @@ import (
 // Testing  Save and then Get
 func TestSaveThenGet(t *testing.T) {
 	// arrange
-	s := NewStore()
+	s := shorturl.NewStore()
 
 	// act
 	if err := s.Save("abc1234", "https://go.dev"); err != nil {
@@ -29,7 +30,7 @@ func TestSaveThenGet(t *testing.T) {
 // testing if it saves duplicate code
 func TestSaveDuplicateCode(t *testing.T) {
 	// arrange
-	s := NewStore()
+	s := shorturl.NewStore()
 
 	// act
 	// first save
@@ -39,8 +40,8 @@ func TestSaveDuplicateCode(t *testing.T) {
 	// second save
 	err := s.Save("abc1234", "https://go.dev2")
 	// assert
-	if !errors.Is(err, ErrAlreadyExists) {
-		t.Errorf("Save duplicate error = %v, want %v", err, ErrAlreadyExists)
+	if !errors.Is(err, shorturl.ErrAlreadyExists) {
+		t.Errorf("Save duplicate error = %v, want %v", err, shorturl.ErrAlreadyExists)
 	}
 	// check if get the first url associated with the code
 	got, ok := s.Get("abc1234")
@@ -55,7 +56,7 @@ func TestSaveDuplicateCode(t *testing.T) {
 
 func TestGetUnknownCode(t *testing.T) {
 	// arrange
-	s := NewStore()
+	s := shorturl.NewStore()
 
 	// act
 	if err := s.Save("abc1234", "https://go.dev"); err != nil {
@@ -71,7 +72,7 @@ func TestGetUnknownCode(t *testing.T) {
 }
 
 func TestSaveConcurrent(t *testing.T) {
-	s := NewStore()
+	s := shorturl.NewStore()
 	const goroutines = 100
 
 	var wg sync.WaitGroup
@@ -91,7 +92,7 @@ func TestSaveConcurrent(t *testing.T) {
 		switch {
 		case err == nil:
 			saved++
-		case !errors.Is(err, ErrAlreadyExists):
+		case !errors.Is(err, shorturl.ErrAlreadyExists):
 			t.Errorf("Save: unexpected error: %v", err)
 		}
 	}

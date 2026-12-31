@@ -1,16 +1,17 @@
-package health
+package test
 
 import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"shortitout/health"
 	"testing"
 )
 
-func TestHandler(t *testing.T) {
+func TestHealthHandler(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
 	rec := httptest.NewRecorder()
-	Handler(rec, req)
+	health.Handler(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d, want %d", rec.Code, http.StatusOK)
