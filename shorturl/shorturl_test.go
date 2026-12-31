@@ -79,7 +79,7 @@ func TestShortenHandler(t *testing.T) {
 	if resp.LongURL != "https://go.dev" {
 		t.Errorf("original_url = %q, want %q", resp.LongURL, "https://go.dev")
 	}
-	if got, ok := store.Get(resp.ShortCode); !ok || got != "https://go.dev" {
+	if got, ok := store.Get(resp.ShortCode); !ok || got.LongURL != "https://go.dev" {
 		t.Errorf("stored = (%q, %t), want (\"https://go.dev\", true)", got, ok)
 	}
 }
@@ -159,6 +159,63 @@ func TestRedirectHandler(t *testing.T) {
 			}
 			if got := rec.Header().Get("Location"); got != tt.wantLocation {
 				t.Errorf("Location = %q, want %q", got, tt.wantLocation)
+			}
+		})
+	}
+}
+
+func TestInfoHandler(t *testing.T) {
+	store := NewStore()
+	if err := store.Save("abc1234", "https://go.dev"); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	h := NewHandler(store, "http://localhost:8080")
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/urls/{code}", h.InfoHandler)
+
+	tests := []struct {
+		name       string
+		path       string
+		wantStatus int
+		wantCode   string
+		wantURL    string
+	}{
+		{name: "known code", path: "/api/urls/abc1234", wantStatus: http.StatusOK, wantCode: "abc1234", wantURL: "https://go.dev"},
+		{name: "unknown code", path: "/api/urls/nope123", wantStatus: http.StatusNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			// an error response has no JSON body to check
+			if tt.wantStatus != http.StatusOK {
+				return
+			}
+			// check the header
+			if got := rec.Header().Get("Content-Type"); got != "application/json" {
+				t.Errorf("Content-Type = %q, want application/json", got)
+			}
+			// check the response
+			// 1.shortcode, 2. longurl, 3. createdat(shouldn't be zero)
+			var resp InfoResponse
+			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if resp.ShortCode != tt.wantCode {
+				t.Errorf("short_code = %q, want %q", resp.ShortCode, tt.wantCode)
+			}
+			if resp.LongURL != tt.wantURL {
+				t.Errorf("original_url = %q, want %q", resp.LongURL, tt.wantURL)
+			}
+			if resp.CreatedAt.IsZero() {
+				t.Error("created_at is zero")
 			}
 		})
 	}

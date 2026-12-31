@@ -21,7 +21,7 @@ func TestSaveThenGet(t *testing.T) {
 	if !ok {
 		t.Fatal("Get: code not found after Save")
 	}
-	if got != "https://go.dev" {
+	if got.LongURL != "https://go.dev" {
 		t.Errorf("Get = %q, want %q", got, "https://go.dev")
 	}
 }
@@ -47,7 +47,7 @@ func TestSaveDuplicateCode(t *testing.T) {
 	if !ok {
 		t.Fatal("Get : code not found after save")
 	}
-	if got != "https://go.dev" {
+	if got.LongURL != "https://go.dev" {
 		t.Errorf("Get = %q, want %q", got, "https://go.dev")
 	}
 
@@ -64,7 +64,7 @@ func TestGetUnknownCode(t *testing.T) {
 	got, ok := s.Get("non-existent-code")
 
 	// assert
-	if ok || got != "" {
+	if ok || got.LongURL != "" {
 		t.Errorf("Get(unknown) = (%q, %t), want (\"\", false)", got, ok)
 	}
 

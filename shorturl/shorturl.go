@@ -142,7 +142,7 @@ func (h *Handler) RedirectHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	longURL, ok := h.store.Get(code)
+	entry, ok := h.store.Get(code)
 	// check for unknown code , if the mapped long code empty
 	// its an unknown code
 	if !ok {
@@ -151,6 +151,35 @@ func (h *Handler) RedirectHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// redirect
-	http.Redirect(w, r, longURL, http.StatusFound)
+	http.Redirect(w, r, entry.LongURL, http.StatusFound)
+
+}
+
+func (h *Handler) InfoHandler(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	if code == "" {
+		http.Error(w, "missing code", http.StatusBadRequest)
+		return
+	}
+
+	entry, ok := h.store.Get(code)
+	if !ok {
+		http.Error(w, "unknown code", http.StatusNotFound)
+		return
+	}
+	// initialize the object
+	resp := InfoResponse{
+		ShortCode: code,
+		LongURL:   entry.LongURL,
+		CreatedAt: entry.CreatedAt,
+	}
+	// set the header first
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	// encode
+	if err := json.NewEncoder(w).Encode(&resp); err != nil {
+		log.Printf("encode response: %v", err)
+	}
 
 }
