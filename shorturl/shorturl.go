@@ -82,6 +82,8 @@ func retryOnError(maxAttempts int, retryable error, fn func() error) error {
 	}
 	return ErrMaxAttempts
 }
+
+// shorten handler (main)
 func (h *Handler) ShortenHandler(w http.ResponseWriter, r *http.Request) {
 	var req ShortenRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -129,4 +131,26 @@ func (h *Handler) ShortenHandler(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		log.Printf("encode response: %v", err)
 	}
+}
+
+// redirection
+func (h *Handler) RedirectHandler(w http.ResponseWriter, r *http.Request) {
+	code := r.PathValue("code")
+	// if the code is empty
+	if code == "" {
+		http.Error(w, "missing code", http.StatusBadRequest)
+		return
+	}
+
+	longURL, ok := h.store.Get(code)
+	// check for unknown code , if the mapped long code empty
+	// its an unknown code
+	if !ok {
+		http.Error(w, "unknown code", http.StatusNotFound)
+		return
+	}
+
+	// redirect
+	http.Redirect(w, r, longURL, http.StatusFound)
+
 }

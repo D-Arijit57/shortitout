@@ -126,3 +126,40 @@ func TestRetryOnError(t *testing.T) {
 	}
 
 }
+
+func TestRedirectHandler(t *testing.T) {
+	store := NewStore()
+	if err := store.Save("abc1234", "https://go.dev"); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	h := NewHandler(store, "http://localhost:8080")
+
+	// the mux fills in r.PathValue("code"), so requests must go through it
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /{code}", h.RedirectHandler)
+
+	tests := []struct {
+		name         string
+		path         string
+		wantStatus   int
+		wantLocation string
+	}{
+		{name: "known code", path: "/abc1234", wantStatus: http.StatusFound, wantLocation: "https://go.dev"},
+		{name: "unknown code", path: "/nope123", wantStatus: http.StatusNotFound},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, tt.path, nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != tt.wantStatus {
+				t.Errorf("status = %d, want %d", rec.Code, tt.wantStatus)
+			}
+			if got := rec.Header().Get("Location"); got != tt.wantLocation {
+				t.Errorf("Location = %q, want %q", got, tt.wantLocation)
+			}
+		})
+	}
+}
