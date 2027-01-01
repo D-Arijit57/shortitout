@@ -14,7 +14,7 @@ import (
 const allowedChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 // validate the url
-func Validate(rawURL string) error {
+func validate(rawURL string) error {
 	// url should be non empty
 	if rawURL == "" {
 		return errors.New("url is required")
@@ -36,7 +36,7 @@ func Validate(rawURL string) error {
 }
 
 // generating the random code for the url
-func GenerateCode() (string, error) {
+func generateCode() (string, error) {
 
 	// total length of the string
 	const length = 7
@@ -67,7 +67,7 @@ func NewHandler(store *Store, baseURL string) *Handler {
 }
 
 // retry mechanism
-func RetryOnError(maxAttempts int, retryable error, fn func() error) error {
+func retryOnError(maxAttempts int, retryable error, fn func() error) error {
 	var err error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		err = fn()
@@ -80,7 +80,8 @@ func RetryOnError(maxAttempts int, retryable error, fn func() error) error {
 			return err
 		}
 	}
-	return ErrMaxAttempts
+	// return the result as well as the cause
+	return fmt.Errorf("%w, because:  %w", ErrMaxAttempts, err)
 }
 
 // shorten handler (main)
@@ -92,16 +93,16 @@ func (h *Handler) ShortenHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	longURL := req.URL
-	if err := Validate(longURL); err != nil {
+	if err := validate(longURL); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	const maxAttempts = 5
 	var code string
-	// Retry mechanism invoker (it's scope covers GenerateCode(), Save())
-	err := RetryOnError(maxAttempts, ErrAlreadyExists, func() error {
-		c, err := GenerateCode()
-		// check for any unexpected error in GenerateCode()
+	// Retry mechanism invoker (it's scope covers generateCode(), Save())
+	err := retryOnError(maxAttempts, ErrAlreadyExists, func() error {
+		c, err := generateCode()
+		// check for any unexpected error in generateCode()
 		if err != nil {
 			return err
 		}

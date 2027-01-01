@@ -32,7 +32,7 @@ type InfoResponse struct {
 
 // sentinel errors
 var (
-	ErrAlreadyExists = errors.New("url already exists")
+	ErrAlreadyExists = errors.New("code is already taken")
 	ErrMaxAttempts   = errors.New("max attempts completed")
 )
 

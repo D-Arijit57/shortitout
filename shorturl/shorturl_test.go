@@ -1,11 +1,10 @@
-package test
+package shorturl
 
 import (
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"shortitout/shorturl"
 	"strings"
 	"testing"
 )
@@ -27,7 +26,7 @@ func TestValidate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := shorturl.Validate(tt.url)
+			err := validate(tt.url)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("validate(%q) error = %v, wantErr %t", tt.url, err, tt.wantErr)
 			}
@@ -40,7 +39,7 @@ func TestGenerateCode(t *testing.T) {
 
 	// the output is random, so check its properties many times
 	for range 1000 {
-		code, err := shorturl.GenerateCode()
+		code, err := generateCode()
 		if err != nil {
 			t.Fatalf("generateCode: %v", err)
 		}
@@ -56,8 +55,8 @@ func TestGenerateCode(t *testing.T) {
 }
 
 func TestShortenHandler(t *testing.T) {
-	store := shorturl.NewStore()
-	h := shorturl.NewHandler(store, "http://localhost:8080")
+	store := NewStore()
+	h := NewHandler(store, "http://localhost:8080")
 
 	req := httptest.NewRequest(http.MethodPost, "/api/urls", strings.NewReader(`{"url":"https://go.dev"}`))
 	rec := httptest.NewRecorder()
@@ -70,7 +69,7 @@ func TestShortenHandler(t *testing.T) {
 		t.Errorf("Content-Type = %q, want application/json", got)
 	}
 
-	var resp shorturl.ShortenResponse
+	var resp ShortenResponse
 	if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
@@ -97,7 +96,7 @@ func TestShortenHandlerBadRequest(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := shorturl.NewHandler(shorturl.NewStore(), "http://localhost:8080")
+			h := NewHandler(NewStore(), "http://localhost:8080")
 			req := httptest.NewRequest(http.MethodPost, "/api/urls", strings.NewReader(tt.body))
 			rec := httptest.NewRecorder()
 			h.ShortenHandler(rec, req)
@@ -114,13 +113,17 @@ func TestRetryOnError(t *testing.T) {
 	calls := 0
 
 	// act
-	err := shorturl.RetryOnError(5, shorturl.ErrAlreadyExists, func() error {
+	err := retryOnError(5, ErrAlreadyExists, func() error {
 		calls++
-		return shorturl.ErrAlreadyExists // pretend every code is taken
+		return ErrAlreadyExists // pretend every code is taken
 	})
 	// assert
-	if !errors.Is(err, shorturl.ErrMaxAttempts) {
-		t.Errorf("Got %v but wanted %v", err, shorturl.ErrMaxAttempts)
+	if !errors.Is(err, ErrMaxAttempts) {
+		t.Errorf("Got %v but wanted %v", err, ErrMaxAttempts)
+	}
+	// this test checks if we have got the reason why all the attempts failed
+	if !errors.Is(err, ErrAlreadyExists) {
+		t.Errorf("Got %v but wanted %v", err, ErrAlreadyExists)
 	}
 	if calls != 5 {
 		t.Errorf("calls = %d, want 5", calls)
@@ -129,11 +132,11 @@ func TestRetryOnError(t *testing.T) {
 }
 
 func TestRedirectHandler(t *testing.T) {
-	store := shorturl.NewStore()
+	store := NewStore()
 	if err := store.Save("abc1234", "https://go.dev"); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	h := shorturl.NewHandler(store, "http://localhost:8080")
+	h := NewHandler(store, "http://localhost:8080")
 
 	// the mux fills in r.PathValue("code"), so requests must go through it
 	mux := http.NewServeMux()
@@ -166,11 +169,11 @@ func TestRedirectHandler(t *testing.T) {
 }
 
 func TestInfoHandler(t *testing.T) {
-	store := shorturl.NewStore()
+	store := NewStore()
 	if err := store.Save("abc1234", "https://go.dev"); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	h := shorturl.NewHandler(store, "http://localhost:8080")
+	h := NewHandler(store, "http://localhost:8080")
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/urls/{code}", h.InfoHandler)
@@ -205,7 +208,7 @@ func TestInfoHandler(t *testing.T) {
 			}
 			// check the response
 			// 1.shortcode, 2. longurl, 3. createdat(shouldn't be zero)
-			var resp shorturl.InfoResponse
+			var resp InfoResponse
 			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
 				t.Fatalf("decode response: %v", err)
 			}
